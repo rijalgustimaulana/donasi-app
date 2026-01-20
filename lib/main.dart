@@ -1,8 +1,24 @@
 import 'package:flutter/material.dart';
-import 'pages/kiosk_page.dart';
+import 'package:provider/provider.dart';
+
+import 'pages/home_page.dart';
+
+// PROVIDERS
+import 'provider/donasi_provider.dart';
+import 'provider/transaksi_provider.dart';
+import 'provider/admin_auth_provider.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => DonasiProvider()),
+        ChangeNotifierProvider(create: (_) => TransaksiProvider()),
+        ChangeNotifierProvider(create: (_) => AdminAuthProvider()),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -12,7 +28,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: KioskPage(),
+      home: HomePage(),
     );
   }
 }

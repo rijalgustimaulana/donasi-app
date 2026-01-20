@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../widgets/glass_container.dart';
 import '../widgets/money_display.dart';
 import '../widgets/program_button.dart';
 import '../enums/kiosk_state.dart';
+import '../provider/donasi_provider.dart';
 
 class KioskPage extends StatefulWidget {
   const KioskPage({super.key});
@@ -14,16 +16,14 @@ class KioskPage extends StatefulWidget {
 }
 
 class _KioskPageState extends State<KioskPage> {
-
   // ======================================================
   // 🔧 DEV MODE
   // true  = simulasi (DEMO / SIDANG)
   // false = REAL HARDWARE (ESP32 / Bill Validator)
   // ======================================================
-  final bool isDevMode = true; // ⛔ MATIKAN SAAT HARDWARE AKTIF
+  final bool isDevMode = true; // ⛔ MATIKAN SAAT PRODUKSI
 
   KioskState _state = KioskState.waitingMoney;
-
   int totalMoney = 0;
 
   // ======================================================
@@ -35,7 +35,9 @@ class _KioskPageState extends State<KioskPage> {
   void initState() {
     super.initState();
 
-    /// LISTENER UTAMA (TIDAK DIUBAH SAAT PRODUKSI)
+    // ======================================================
+    // LISTENER UTAMA (JANGAN DIUBAH SAAT PRODUKSI)
+    // ======================================================
     billStream.stream.listen((denomination) {
       setState(() {
         totalMoney += denomination;
@@ -89,7 +91,10 @@ class _KioskPageState extends State<KioskPage> {
           ),
           child: Center(
             child: GlassContainer(
-              child: _buildContent(),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 400),
+                child: _buildContent(),
+              ),
             ),
           ),
         ),
@@ -98,12 +103,13 @@ class _KioskPageState extends State<KioskPage> {
   }
 
   // ======================================================
-  // UI STATE HANDLER
+  // UI STATE HANDLER (KIOSK FLOW)
   // ======================================================
   Widget _buildContent() {
     switch (_state) {
       case KioskState.waitingMoney:
         return Column(
+          key: const ValueKey('waiting'),
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
@@ -129,19 +135,33 @@ class _KioskPageState extends State<KioskPage> {
         );
 
       case KioskState.selectProgram:
+        final programs = context.watch<DonasiProvider>().programList;
+
         return Column(
+          key: const ValueKey('program'),
           mainAxisSize: MainAxisSize.min,
           children: [
             MoneyDisplay(total: totalMoney),
             const SizedBox(height: 24),
-            ProgramButton(title: "Nasi Berkah", onTap: _finishDonation),
-            ProgramButton(title: "Renovasi Masjid", onTap: _finishDonation),
-            ProgramButton(title: "Kajian Rutin", onTap: _finishDonation),
+
+            if (programs.isEmpty)
+              const Text(
+                "Belum ada program donasi",
+                style: TextStyle(color: Colors.white70),
+              )
+            else
+              ...programs.map(
+                (program) => ProgramButton(
+                  title: program.nama,
+                  onTap: () => _finishDonation(program.id),
+                ),
+              ),
           ],
         );
 
       case KioskState.thankYou:
         return const Column(
+          key: ValueKey('thankyou'),
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.favorite, color: Colors.white, size: 52),
@@ -167,12 +187,26 @@ class _KioskPageState extends State<KioskPage> {
   // ======================================================
   // SELESAI DONASI
   // ======================================================
-  void _finishDonation() {
+  void _finishDonation(String programId) {
+    // ==========================================
+    // SIMPAN TRANSAKSI (KE PROVIDER / BACKEND)
+    // ==========================================
+    context.read<DonasiProvider>().tambahTransaksi(
+      programId: programId,
+      nominal: totalMoney,
+      kotakAmalId: "KIOSK-01",
+    );
+
     setState(() {
       _state = KioskState.thankYou;
     });
 
+    // ==========================================
+    // RESET OTOMATIS (KIOSK LOOP)
+    // ==========================================
     Future.delayed(const Duration(seconds: 4), () {
+      if (!mounted) return;
+
       setState(() {
         totalMoney = 0;
         _state = KioskState.waitingMoney;
